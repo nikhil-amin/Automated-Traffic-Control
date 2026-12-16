@@ -1,49 +1,70 @@
+"""Turns lane capacity readings into green light times.
+
+Only lane 1 is measured from video. Lanes 2 to 4 have no camera yet, so
+their readings are simulated with random numbers and marked as simulated
+in the window and in the console.
+"""
 import random
-import time
-import threading
 
 MIN_LANE_TIME = 15  # min time for a lane in 15 seconds
 MAX_LANE_TIME = 60  # max time for a lane in 60 seconds
+MAX_LANES = 4  # the monitor window has rows for 4 lanes
+
+# Range of the simulated readings for lanes 2 to 4, in percent
+SIMULATED_MIN = 2.00
+SIMULATED_MAX = 50.99
 
 
-# function to calculate sum of timer for all lanes
-def returnSum(timer):
-    
-    cycleTime = 0
-    for i in timer: 
-          cycleTime = cycleTime + timer[i] 
-    return cycleTime
+def green_time(capacity):
+    """Green light time in seconds for one lane's capacity (in percent).
+
+    Same rule as the original version: twice the capacity, with anything
+    below 30 seconds set to MIN_LANE_TIME and anything above 60 seconds
+    capped at MAX_LANE_TIME.
+    """
+    seconds = int(capacity) * 2
+    if seconds < 30:
+        return MIN_LANE_TIME
+    if seconds > 60:
+        return MAX_LANE_TIME
+    return seconds
 
 
-def traffic_light(q_capacity, q_timer, q_number_of_lanes):
+def green_times(capacities):
+    """Green light times, one per lane, in lane order.
 
-    number_of_lanes = q_number_of_lanes.get()  # considering scenario of 4 lanes
-    while True:
-        capacity = []
-        receivedCapacity = q_capacity.get()  # taking capacity from queue
-        print("[Received Capacity] =>" ,receivedCapacity)
+    Kept as a list indexed by lane (not a dict keyed by reading), so two
+    lanes with the same reading still each get their own timer.
+    """
+    return [green_time(c) for c in capacities]
 
-        capacity.append(receivedCapacity)
-        timer = {}
-        
-        
-        # taking random capacity values for execution purpose 
-        for j in range(number_of_lanes-1):
-            capacity.append(round(random.uniform(2.00,50.99),5))
 
-        for i in capacity:
-            if((int(i)*2) < 30):
-                timer[capacity[capacity.index(i)]] = MIN_LANE_TIME 
-            elif((int(i)*2) > 60):
-                timer[capacity[capacity.index(i)]] = MAX_LANE_TIME 
-            else:
-                timer[capacity[capacity.index(i)]] = int(i)*2
-        
-        cycleTime = returnSum(timer)  # calculating total sum of timer for all lanes
-        q_timer.put(timer)  # putting timer dictionary on a queue
-        q_number_of_lanes.put(number_of_lanes)
-        print("[Number of Lanes] => ",number_of_lanes,"\n[Capacity : Timer] => ",timer, "\n[Cycle time] => ",cycleTime,"seconds")
-        
-        q_capacity.task_done()
-        
-        time.sleep(cycleTime)  # wait till a cycle in completed
+def simulated_capacity(rng=random):
+    """A random reading for a lane that has no camera."""
+    return round(rng.uniform(SIMULATED_MIN, SIMULATED_MAX), 2)
+
+
+def plan_cycle(lane1_capacity, number_of_lanes, rng=random):
+    """Readings and green times for one full cycle of all lanes.
+
+    Returns (capacities, times), both lists with one entry per lane.
+    Lane 1 uses the measured reading; the other lanes are simulated.
+    """
+    if not 1 <= number_of_lanes <= MAX_LANES:
+        raise ValueError("number_of_lanes must be between 1 and {}".format(MAX_LANES))
+
+    capacities = [round(lane1_capacity, 2)]
+    for _ in range(number_of_lanes - 1):
+        capacities.append(simulated_capacity(rng))
+
+    times = green_times(capacities)
+    if number_of_lanes == 1:
+        note = "(measured)"
+    elif number_of_lanes == 2:
+        note = "(lane 1 measured, lane 2 simulated)"
+    else:
+        note = "(lane 1 measured, lanes 2-{} simulated)".format(number_of_lanes)
+    print("[Capacity %] =>", capacities, note,
+          "\n[Green time s] =>", times,
+          "\n[Cycle time] =>", sum(times), "seconds")
+    return capacities, times

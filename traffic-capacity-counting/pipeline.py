@@ -54,6 +54,12 @@ class CapacityCounter():
     def __call__(self, context):
         frame = context['frame'].copy()
         frame_number = context['frame_number']
+
+        # The road area mask is drawn for one fixed size, so bring every
+        # frame to that size first. Cameras and videos at any resolution work.
+        mask_height, mask_width = self.area_mask.shape[:2]
+        if frame.shape[:2] != (mask_height, mask_width):
+            frame = cv2.resize(frame, (mask_width, mask_height), interpolation=cv2.INTER_AREA)
         
         capacity = self.calculate_capacity(frame, frame_number)
         context['capacity'] = capacity
