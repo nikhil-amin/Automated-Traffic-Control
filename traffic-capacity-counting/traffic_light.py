@@ -1,18 +1,13 @@
 """Turns lane capacity readings into green light times.
 
-Only lane 1 is measured from video. Lanes 2 to 4 have no camera yet, so
-their readings are simulated with random numbers and marked as simulated
-in the window and in the console.
+Every lane is measured from its own video source (a camera, a video file
+or a built-in synthetic demo scene), so every reading passed in here comes
+from the same measurement. Nothing is made up.
 """
-import random
 
 MIN_LANE_TIME = 15  # min time for a lane in 15 seconds
 MAX_LANE_TIME = 60  # max time for a lane in 60 seconds
 MAX_LANES = 4  # the monitor window has rows for 4 lanes
-
-# Range of the simulated readings for lanes 2 to 4, in percent
-SIMULATED_MIN = 2.00
-SIMULATED_MAX = 50.99
 
 
 def green_time(capacity):
@@ -39,32 +34,18 @@ def green_times(capacities):
     return [green_time(c) for c in capacities]
 
 
-def simulated_capacity(rng=random):
-    """A random reading for a lane that has no camera."""
-    return round(rng.uniform(SIMULATED_MIN, SIMULATED_MAX), 2)
-
-
-def plan_cycle(lane1_capacity, number_of_lanes, rng=random):
+def plan_cycle(capacities):
     """Readings and green times for one full cycle of all lanes.
 
+    capacities holds one measured reading per lane, in lane order.
     Returns (capacities, times), both lists with one entry per lane.
-    Lane 1 uses the measured reading; the other lanes are simulated.
     """
-    if not 1 <= number_of_lanes <= MAX_LANES:
-        raise ValueError("number_of_lanes must be between 1 and {}".format(MAX_LANES))
+    if not 1 <= len(capacities) <= MAX_LANES:
+        raise ValueError("there must be between 1 and {} lanes".format(MAX_LANES))
 
-    capacities = [round(lane1_capacity, 2)]
-    for _ in range(number_of_lanes - 1):
-        capacities.append(simulated_capacity(rng))
-
+    capacities = [round(float(c or 0.0), 2) for c in capacities]
     times = green_times(capacities)
-    if number_of_lanes == 1:
-        note = "(measured)"
-    elif number_of_lanes == 2:
-        note = "(lane 1 measured, lane 2 simulated)"
-    else:
-        note = "(lane 1 measured, lanes 2-{} simulated)".format(number_of_lanes)
-    print("[Capacity %] =>", capacities, note,
+    print("[Capacity %] =>", capacities,
           "\n[Green time s] =>", times,
           "\n[Cycle time] =>", sum(times), "seconds")
     return capacities, times
