@@ -1,0 +1,6 @@
+# Tested with Python 3.13 on Linux (December 2026). numpy 2.5 needs Python 3.12 or newer.
+# opencv-python-headless is used because the window is drawn by PyQt5;
+# the full opencv-python package bundles its own Qt, which can clash with PyQt5.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+PyQt5==5.15.11
