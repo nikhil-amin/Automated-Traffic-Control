@@ -4,6 +4,30 @@ A college project (2019) that sets traffic light green times from how busy a roa
 
 It is built with Python, OpenCV for the image work and PyQt5 for the window.
 
+## Screenshots
+
+These are real captures of the program's window, taken with every lane on its built-in demo scene (`--demo`), so each lane's name is orange. With a camera or video file the name is green.
+
+Lane 1 is green and counting down. Lane 3, the busiest, has been planned 34 seconds:
+
+![The monitor window with lane 1 green](docs/screenshots/lane1-green.png)
+
+Later in the same cycle, lane 3 has its turn. Lanes 1 and 2 have finished and lane 4 is next:
+
+![The monitor window with lane 3 green](docs/screenshots/lane3-green.png)
+
+## What the window shows
+
+Each lane has its own corner of the window:
+
+- **Video:** the lane's camera, video file or demo scene, with the measured road area outlined in yellow.
+- **Lane name:** the button under the video. Green means a camera or video file, orange means the demo scene. Click it to switch.
+- **Capacity:** the lane's reading in percent, taken at the start of the current cycle.
+- **Timer:** the lane's green time in seconds. It counts down while the lane is green and shows 0 once its turn is over.
+- **Status:** Green or Red, or Waiting until the first readings come in.
+
+The line at the bottom of the window shows messages, such as which cameras weren't found.
+
 ## Where the readings come from
 
 - **Every lane is measured from its own video source**: a webcam, a video file, or that lane's built-in synthetic demo scene. All four go through the same measurement, and no reading is made up.
@@ -86,6 +110,8 @@ All code is in `traffic-capacity-counting/`:
 - `traffic_light.py`: the green time rule
 - `GUI.py`, `GUI.ui`: the monitor window (Qt Designer layout)
 - `image.qrc`, `image_rc.py`: images used by the window
+
+The screenshots in this README are in `docs/screenshots/`.
 
 ## Tests
 
