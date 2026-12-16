@@ -5,8 +5,14 @@ from main import check_sources, lane_sources, parse_args
 
 class LaneOptionsTest(unittest.TestCase):
 
-    def test_defaults_webcam_for_lane_1_and_demos_for_the_rest(self):
-        self.assertEqual(lane_sources(parse_args([])), [0, "demo", "demo", "demo"])
+    def test_defaults_one_camera_per_lane(self):
+        # Lane n tries camera n-1; lanes whose camera isn't connected show their demo scene
+        self.assertEqual(lane_sources(parse_args([])), [0, 1, 2, 3])
+        self.assertIsNone(check_sources(lane_sources(parse_args([]))))
+
+    def test_demo_flag(self):
+        self.assertTrue(parse_args(["--demo"]).demo)
+        self.assertFalse(parse_args([]).demo)
 
     def test_each_lane_takes_its_own_source(self):
         args = parse_args(["--source", "demo", "--lane2", "1", "--lane3", "east.mp4", "--lane4", "demo"])
@@ -16,7 +22,7 @@ class LaneOptionsTest(unittest.TestCase):
         self.assertEqual(lane_sources(parse_args(["--lane1", "2"]))[0], 2)
 
     def test_lanes_limits_the_sources_used(self):
-        self.assertEqual(lane_sources(parse_args(["--lanes", "2", "--lane3", "missing.mp4"])), [0, "demo"])
+        self.assertEqual(lane_sources(parse_args(["--lanes", "2", "--lane3", "missing.mp4"])), [0, 1])
 
     def test_one_camera_cannot_feed_two_lanes(self):
         problem = check_sources([0, 0, "demo", "demo"])

@@ -2,8 +2,10 @@
 
 Each lane gets its own CapacityReader, running in its own thread. The video
 can come from a webcam, a video file, or a built-in synthetic demo scene.
-If a camera can't be opened, that lane switches to its synthetic demo and
-says so, instead of freezing.
+If a lane's camera isn't connected, can't be opened or stops sending frames,
+that lane switches to its synthetic demo and says so, instead of freezing.
+Each lane can also be switched between its own source and its demo scene
+while the program runs (see CapacityReader.toggle).
 """
 import datetime
 import math
@@ -152,7 +154,7 @@ class Latest(object):
 class CapacityReader(threading.Thread):
     """Worker thread for one lane: reads frames and keeps the latest capacity and frame."""
 
-    def __init__(self, source, stop_event=None, lane=1):
+    def __init__(self, source, stop_event=None, lane=1, start_on_demo=False):
         super(CapacityReader, self).__init__(name="capacity-reader-lane-{}".format(lane), daemon=True)
         self.source = source
         self.lane = lane
@@ -161,6 +163,9 @@ class CapacityReader(threading.Thread):
         self.frame = Latest(None)          # latest frame, with the road area outlined
         self.source_label = Latest("Lane {}: opening video...".format(lane))
         self.message = Latest("")          # problems worth showing in the window
+        # True while the lane shows its demo scene; switched from the window with toggle()
+        self.use_demo = Latest(source == DEMO_SOURCE or start_on_demo)
+        self.opened = False  # True once the reader has opened its first video
         self.pipeline = PipelineRunner(pipeline=[
             CapacityCounter(area_mask=make_area_mask())
         ])
@@ -168,12 +173,53 @@ class CapacityReader(threading.Thread):
     def stop(self):
         self.stop_event.set()
 
-    def _switch_to_demo(self, reason):
-        message = "{}. Showing lane {}'s synthetic demo video instead.".format(reason, self.lane)
-        print("[Video] " + message)
-        self.message.set(message)
+    @property
+    def has_live_source(self):
+        """True if this lane has a camera or video file to switch to."""
+        return self.source != DEMO_SOURCE
+
+    def on_demo(self):
+        """True while this lane shows its synthetic demo scene."""
+        return self.use_demo.get()
+
+    def toggle(self):
+        """Switches this lane between its camera or video file and its demo scene.
+
+        Safe to call from the window's thread; the reader thread makes the
+        switch before its next frame. Returns what the lane will show.
+        """
+        if not self.has_live_source:
+            self.message.set("Lane {} has no camera or video set, so it stays on its demo scene. "
+                             "Start the program with --lane{} and a camera number or video file.".format(
+                                 self.lane, self.lane))
+            return DEMO_SOURCE
+        self.use_demo.set(not self.use_demo.get())
+        return DEMO_SOURCE if self.use_demo.get() else self.source
+
+    def _open_demo(self, reason=None):
+        if reason:
+            message = "{}. Showing lane {}'s synthetic demo video instead.".format(reason, self.lane)
+            print("[Video] " + message)
+            self.message.set(message)
+        self.use_demo.set(True)
         self.source_label.set("Lane {}: synthetic demo".format(self.lane))
         return SyntheticSource(self.lane)
+
+    def _open(self):
+        """Opens what this lane should show now: its own source, or its demo scene."""
+        reopening, self.opened = self.opened, True
+        if self.use_demo.get():
+            if reopening:
+                self.message.set("Lane {} switched to its synthetic demo scene.".format(self.lane))
+            return self._open_demo()
+        cap, label = open_source(self.source, self.lane)
+        if cap is None:  # camera not connected or file unreadable: carry on with the demo
+            return self._open_demo(label)
+        self.source_label.set(label)
+        print("[Video] " + label)
+        if reopening:
+            self.message.set("Lane {} switched to {}.".format(self.lane, label.split(": ", 1)[1]))
+        return cap
 
     def measure(self, frame, frame_number):
         """Capacity of the road area in percent (0 to 100)."""
@@ -185,26 +231,27 @@ class CapacityReader(threading.Thread):
         return round(float(context['capacity']) * 100, 2)
 
     def run(self):
-        cap, label = open_source(self.source, self.lane)
-        if cap is None:
-            cap = self._switch_to_demo(label)
-        else:
-            self.source_label.set(label)
-            print("[Video] " + label)
-
-        is_file = isinstance(self.source, str) and self.source != DEMO_SOURCE
-        fps = cap.get(cv2.CAP_PROP_FPS) or DEFAULT_FPS
-        if fps <= 0 or fps > 120:
-            fps = DEFAULT_FPS
-        # Cameras set their own pace; files and the demo are slowed to real time
-        throttle = isinstance(cap, SyntheticSource) or is_file
+        cap = None
         frame_number = -1
-        failures = 0
         last_print = 0.0
         last_measure = None
 
         try:
             while not self.stop_event.is_set():
+                # (Re)open when starting, or when the lane was switched in the window
+                if cap is None or isinstance(cap, SyntheticSource) != self.use_demo.get():
+                    if cap is not None:
+                        cap.release()
+                    cap = self._open()
+                    is_demo = isinstance(cap, SyntheticSource)
+                    is_file = not is_demo and isinstance(self.source, str)
+                    fps = cap.get(cv2.CAP_PROP_FPS) or DEFAULT_FPS
+                    if fps <= 0 or fps > 120:
+                        fps = DEFAULT_FPS
+                    # Cameras set their own pace; files and the demo are slowed to real time
+                    throttle = is_demo or is_file
+                    failures = 0
+
                 started = time.monotonic()
                 ok, frame = cap.read()
 
@@ -214,10 +261,10 @@ class CapacityReader(threading.Thread):
 
                 if not ok or frame is None:
                     failures += 1
-                    if failures >= CAMERA_READ_RETRIES:
+                    if failures >= CAMERA_READ_RETRIES:  # e.g. the camera was unplugged
                         cap.release()
-                        cap = self._switch_to_demo("Lane {}'s video stopped sending frames".format(self.lane))
-                        is_file, throttle, fps, failures = False, True, DEFAULT_FPS, 0
+                        cap = self._open_demo("Lane {}'s video stopped sending frames".format(self.lane))
+                        is_demo, is_file, throttle, fps, failures = True, False, True, DEFAULT_FPS, 0
                     else:
                         time.sleep(0.05)
                     continue
@@ -250,4 +297,5 @@ class CapacityReader(threading.Thread):
             print("[Video] Lane {}: error while reading video: {}".format(self.lane, e))
             self.message.set("Lane {} video error: {}".format(self.lane, e))
         finally:
-            cap.release()
+            if cap is not None:
+                cap.release()

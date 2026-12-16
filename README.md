@@ -7,7 +7,9 @@ It is built with Python, OpenCV for the image work and PyQt5 for the window.
 ## Where the readings come from
 
 - **Every lane is measured from its own video source**: a webcam, a video file, or that lane's built-in synthetic demo scene. All four go through the same measurement, and no reading is made up.
-- By default lane 1 uses webcam 0 and lanes 2 to 4 use their demo scenes. The demo scenes are drawn by the program (grey road, boxes as cars) and each lane has its own traffic pattern: lane 2 is mostly quiet, lane 3 mostly busy, and lanes 1 and 4 rise and fall at different times. Each scene is labelled "SYNTHETIC DEMO - LANE n" so it can't be mistaken for real footage.
+- By default each lane uses its own camera: lane 1 camera 0, lane 2 camera 1, lane 3 camera 2 and lane 4 camera 3. Any lane whose camera isn't connected shows its demo scene instead, so the program works with four cameras, one camera or none at all.
+- You can switch any lane between its camera (or video file) and its demo scene while the program runs, by clicking the lane's name under its video. The name is green on a camera or video and orange on the demo scene.
+- The demo scenes are drawn by the program (grey road, boxes as cars) and each lane has its own traffic pattern: lane 2 is mostly quiet, lane 3 mostly busy, and lanes 1 and 4 rise and fall at different times. Each scene is labelled "SYNTHETIC DEMO - LANE n" so it can't be mistaken for real footage.
 - The measurement counts edges inside the road area, so it reacts to any texture (shadows, road markings), not only to cars. Treat it as a demo of adaptive timing, not a car counter.
 
 ## Requirements
@@ -42,16 +44,25 @@ From the repository folder:
 python traffic-capacity-counting/main.py
 ```
 
-This measures lane 1 from webcam 0 and lanes 2 to 4 from their demo scenes. If the webcam can't be opened, lane 1 switches to its own demo scene and the window says so at the bottom.
+Each lane tries its camera (cameras 0 to 3, one per lane). On a laptop with one webcam, lane 1 shows the webcam and lanes 2 to 4 show their demo scenes, and the window says at the bottom which cameras weren't found. If a camera is unplugged while the program runs, that lane switches to its demo scene.
+
+Some laptops have a second built-in camera, such as a face sign-in camera, that shows up as camera 1. If lane 2 shows a picture you don't want, click its name to switch it to the demo scene, or start with `--lane2 demo`.
+
+To switch a lane, click its name under its video:
+
+- On a camera or video file (green), a click switches it to the demo scene.
+- On the demo scene (orange), a click tries the camera or video file again, for example after you plug a camera in. If it still isn't there, the lane stays on the demo scene and the window says so.
 
 Each lane takes its own source with `--source` (or `--lane1`), `--lane2`, `--lane3` and `--lane4`. A source is a camera number (`0`, `1`, ...), a path to a video file, or `demo`.
 
 ```
-python traffic-capacity-counting/main.py --source demo                    # all four lanes from demo scenes, no camera needed
+python traffic-capacity-counting/main.py --demo                          # every lane starts on its demo scene
 python traffic-capacity-counting/main.py --lane2 north.mp4 --lane3 east.mp4 --lane4 south.mp4
-python traffic-capacity-counting/main.py --source 0 --lane2 1             # two cameras: lanes 1 and 2
+python traffic-capacity-counting/main.py --lane2 demo                     # lane 2 is always its demo scene
 python traffic-capacity-counting/main.py --lanes 2                        # run only lanes 1 and 2 (1 to 4, default 4)
 ```
+
+A lane set to `demo` has nothing to switch to, so clicking its name only explains that.
 
 Video files loop when they reach the end. One camera can feed only one lane, so the program stops with a message if the same camera number is given to two lanes, or if a video file doesn't exist. Run `python traffic-capacity-counting/main.py --help` to see every option.
 

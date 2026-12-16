@@ -12,6 +12,8 @@ Ui_MainWindow, QtBaseClass = uic.loadUiType(os.path.join(HERE, 'GUI.ui'))  # Loa
 
 FRAME_INTERVAL_MS = 40  # how often the camera pictures are refreshed
 FIRST_READING_WAIT_S = 5  # longest wait for every lane's first reading before the first cycle
+DEMO_LABEL_COLOUR = "rgb(255, 140, 0)"  # lane name colour while a lane shows its demo scene
+SWITCH_HINT = "Click a lane's name to switch it between its camera or video and its demo scene."
 
 
 def to_qimage(frame, max_width, max_height):
@@ -70,9 +72,18 @@ class MyApp(QtWidgets.QMainWindow):
         for label in self.video_labels[1:]:
             label.setAlignment(QtCore.Qt.AlignCenter)
 
-        # Lanes in use get lane 1's green label; unused lanes keep the red one
-        for lane in range(1, self.number_of_lanes):
-            self.camera_labels[lane].setStyleSheet(self.camera_labels[0].styleSheet())
+        # Lane names in use are buttons that switch the lane between its own
+        # source and its demo scene: green on a camera or video, orange on the
+        # demo. Unused lanes keep the red label.
+        self.live_style = self.camera_labels[0].styleSheet()
+        self.demo_style = self.live_style.replace("rgb(0, 255, 0)", DEMO_LABEL_COLOUR)
+        self.shown_on_demo = [None] * MAX_LANES
+        for lane in range(self.number_of_lanes):
+            button = self.camera_labels[lane]
+            button.setToolTip("Switch lane {} between its camera or video and its demo scene".format(lane + 1))
+            button.setCursor(QtCore.Qt.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, lane=lane: self.toggle_lane(lane))
+        self.statusBar().showMessage(SWITCH_HINT)
         for lane in range(self.number_of_lanes, MAX_LANES):
             self.camera_labels[lane].setText("Lane {}: not used".format(lane + 1))
             self.capacity_boxes[lane].setText("-NA-")
@@ -96,6 +107,16 @@ class MyApp(QtWidgets.QMainWindow):
         self._updateTimer = QtCore.QTimer(self)
         self._updateTimer.timeout.connect(self.update_frame)
         self._updateTimer.start(FRAME_INTERVAL_MS)
+
+    def toggle_lane(self, lane):
+        """Switches one lane between its own source and its demo scene."""
+        reader = self.readers[lane]
+        reader.message.set("")  # so the result of this switch is shown even if it repeats
+        reader._shown_message = None
+        target = reader.toggle()
+        if reader.has_live_source:
+            what = "its demo scene" if target == "demo" else "its camera or video"
+            self.statusBar().showMessage("Lane {}: switching to {}...".format(lane + 1, what))
 
     def readings(self):
         """The newest measured reading of each lane, in percent."""
@@ -140,10 +161,16 @@ class MyApp(QtWidgets.QMainWindow):
     def update_frame(self):
         for lane, reader in enumerate(self.readers):
             self.camera_labels[lane].setText(reader.source_label.get())
+            on_demo = reader.on_demo()
+            if on_demo != self.shown_on_demo[lane]:
+                self.shown_on_demo[lane] = on_demo
+                self.camera_labels[lane].setStyleSheet(self.demo_style if on_demo else self.live_style)
 
             message = reader.message.get()
             if message and message != getattr(reader, "_shown_message", None):
                 reader._shown_message = message
+                if reader.on_demo() and reader.has_live_source and message.endswith("instead."):
+                    message += " Click the lane's name to try again."
                 self.statusBar().showMessage(message)
 
             frame = reader.frame.get()
