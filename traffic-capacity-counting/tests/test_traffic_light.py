@@ -1,4 +1,3 @@
-import random
 import unittest
 
 from traffic_light import MAX_LANE_TIME, MIN_LANE_TIME, green_time, green_times, plan_cycle
@@ -19,17 +18,26 @@ class GreenTimeTest(unittest.TestCase):
         # The old version keyed timers by reading, so equal readings merged and crashed the window
         self.assertEqual(green_times([20.0, 20.0, 20.0, 20.0]), [40, 40, 40, 40])
 
+    def test_plan_cycle_uses_every_lanes_own_reading(self):
+        capacities, times = plan_cycle([5.0, 18.0, 25.5, 40.0])
+        self.assertEqual(capacities, [5.0, 18.0, 25.5, 40.0])
+        self.assertEqual(times, [MIN_LANE_TIME, 36, 50, MAX_LANE_TIME])
+
     def test_plan_cycle_has_one_entry_per_lane(self):
         for lanes in range(1, 5):
-            capacities, times = plan_cycle(25.0, lanes, rng=random.Random(1))
+            capacities, times = plan_cycle([25.0] * lanes)
             self.assertEqual(len(capacities), lanes)
             self.assertEqual(len(times), lanes)
-            self.assertEqual(capacities[0], 25.0)
+
+    def test_lane_with_no_reading_yet_gets_the_minimum(self):
+        capacities, times = plan_cycle([30.0, None])
+        self.assertEqual(capacities, [30.0, 0.0])
+        self.assertEqual(times, [60, MIN_LANE_TIME])
 
     def test_plan_cycle_rejects_bad_lane_counts(self):
-        for lanes in (0, 5):
+        for capacities in ([], [10.0] * 5):
             with self.assertRaises(ValueError):
-                plan_cycle(10.0, lanes)
+                plan_cycle(capacities)
 
 
 if __name__ == "__main__":
