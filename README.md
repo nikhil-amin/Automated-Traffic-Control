@@ -1,5 +1,7 @@
 # Automated-Traffic-Control
 
+[![Tests](https://github.com/nikhil-amin/Automated-Traffic-Control/actions/workflows/tests.yml/badge.svg)](https://github.com/nikhil-amin/Automated-Traffic-Control/actions/workflows/tests.yml)
+
 A college project (2019) that sets traffic light green times from how busy a road looks on video. Each of the four lanes has its own camera or video. For every lane it measures how much of a marked road area is covered, turns that into a green time of 15 to 60 seconds, and shows the signals counting down in a desktop window.
 
 It is built with Python, OpenCV for the image work and PyQt5 for the window.
@@ -119,6 +121,8 @@ The screenshots in this README are in `docs/screenshots/`.
 cd traffic-capacity-counting
 python -m unittest
 ```
+
+GitHub runs these tests on Python 3.12 and 3.13, on Linux and Windows, for every push to master and every pull request.
 
 ## Credits
 
